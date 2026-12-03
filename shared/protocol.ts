@@ -8,6 +8,10 @@ export type Mode = 'coop' | 'versus';
 /** Bubu đứng bên trái, Dudu đứng bên phải */
 export type Hero = 'bubu' | 'dudu';
 export const HEROES: Hero[] = ['bubu', 'dudu'];
+/** Thứ tự nhận nhân vật khi vào phòng: chủ phòng là Dudu, người vào sau là Bubu */
+export const JOIN_ORDER: Hero[] = ['dudu', 'bubu'];
+/** Số thứ tự ảnh tối đa được chọn (ảnh trong thư mục bubu/, dudu/) */
+export const MAX_SKIN = 99;
 
 export type ItemKind =
   | 'goldS' | 'goldM' | 'goldL' | 'goldXL'
@@ -75,6 +79,8 @@ export interface PlayerView {
   id: string;
   name: string;
   hero: Hero;
+  /** Ảnh nhân vật đã chọn (số thứ tự trong thư mục, xếp theo tên file) */
+  skin: number;
   connected: boolean;
   /** Đối đầu: tiền của mình · Hợp sức: tiền mình góp vào túi chung */
   money: number;
@@ -131,6 +137,8 @@ export type ClientMsg =
   | { t: 'hello'; playerId: string; name: string; create: boolean }
   | { t: 'mode'; mode: Mode }
   | { t: 'swap' }
+  /** Chọn nhân vật + ảnh trong phòng chờ (không được chọn nhân vật người kia đang giữ) */
+  | { t: 'pick'; hero: Hero; skin: number }
   | { t: 'start' }
   | { t: 'lobby' }
   /** at: giờ server (ước lượng) lúc người chơi bấm thả móc */

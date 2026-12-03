@@ -4,11 +4,14 @@ import { swingClaw } from '../../shared/physics';
 import {
   GAME,
   HEROES,
+  JOIN_ORDER,
+  MAX_SKIN,
   LIMITS,
   REACTIONS,
   type Buffs,
   type ClientMsg,
   type ErrorCode,
+  type Hero,
   type ItemKind,
   type Mode,
   type Phase,
@@ -37,6 +40,7 @@ interface Player extends Miner {
   nextBuffs: Buffs;
   bought: ShopKey[];
   ready: boolean;
+  skin: number;
   leaveTimer: Timer | null;
   lastReact: number;
   msgWindowStart: number;
@@ -127,10 +131,10 @@ export class Game {
 
   private addPlayer(id: string, name: string) {
     const taken = new Set(this.miners.map((p) => p.hero));
-    const hero = HEROES.find((h) => !taken.has(h)) ?? 'bubu';
+    const hero = JOIN_ORDER.find((h) => !taken.has(h)) ?? 'dudu';
     this.players.set(id, {
       id, name, hero, connected: true, money: 0, levelGain: 0, dynamite: 0,
-      buffs: noBuffs(), nextBuffs: noBuffs(), bought: [], ready: false,
+      buffs: noBuffs(), nextBuffs: noBuffs(), bought: [], ready: false, skin: 0,
       claw: swingClaw(this.clock(), START_PHASE[hero]), aim: null, clawTimer: null,
       leaveTimer: null, lastReact: 0, msgWindowStart: 0, msgCount: 0,
     });
@@ -188,6 +192,7 @@ export class Game {
     switch (msg.t) {
       case 'mode': return this.setMode(id, msg.mode);
       case 'swap': return this.swap(id);
+      case 'pick': return this.pick(p, msg.hero, msg.skin);
       case 'start': return this.start(id);
       case 'lobby': return this.backToLobby(id);
       case 'fire': return this.fire(p, msg.at);
@@ -220,8 +225,21 @@ export class Game {
     if (id !== this.hostId || this.phase !== 'lobby') return;
     for (const p of this.players.values()) {
       p.hero = p.hero === 'bubu' ? 'dudu' : 'bubu';
+      p.skin = 0;
       p.claw = swingClaw(this.clock(), START_PHASE[p.hero]);
     }
+    this.broadcastRoom();
+  }
+
+  /** Người chơi tự chọn nhân vật + ảnh. Nhân vật người kia đang giữ thì không chọn được. */
+  private pick(p: Player, hero: unknown, skin: unknown) {
+    if (this.phase !== 'lobby' || !HEROES.includes(hero as Hero)) return;
+    const n = Number(skin);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_SKIN) return;
+    if (this.miners.some((x) => x.id !== p.id && x.hero === hero)) return;
+    p.hero = hero as Hero;
+    p.skin = n;
+    p.claw = swingClaw(this.clock(), START_PHASE[p.hero]);
     this.broadcastRoom();
   }
 
@@ -400,7 +418,7 @@ export class Game {
 
   private playerView(p: Player): PlayerView {
     return {
-      id: p.id, name: p.name, hero: p.hero, connected: p.connected, money: p.money, levelGain: p.levelGain,
+      id: p.id, name: p.name, hero: p.hero, skin: p.skin, connected: p.connected, money: p.money, levelGain: p.levelGain,
       dynamite: p.dynamite, buffs: this.phase === 'shop' ? p.nextBuffs : p.buffs, bought: p.bought,
       ready: p.ready, claw: p.claw,
     };

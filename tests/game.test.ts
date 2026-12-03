@@ -14,7 +14,7 @@ describe('hình học móc câu', () => {
   });
 
   it('trượt món nằm lệch sang bên', () => {
-    expect(rayHit(PIVOTS.bubu, dirOf(0), { x: PIVOTS.bubu.x + 100, y: 400, r: 20 })).toBeNull();
+    expect(rayHit(PIVOTS.bubu, dirOf(0), { x: PIVOTS.dudu.x + 100, y: 400, r: 20 })).toBeNull();
   });
 
   it('chọn món gần nhất trên đường đi', () => {
@@ -82,16 +82,34 @@ describe('ván chơi', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('người đầu tiên là Bubu, người sau là Dudu', () => {
+  it('chủ phòng là Dudu, người vào sau là Bubu', () => {
     const { game } = setup();
     const heroes = Object.fromEntries(view(game).players.map((p) => [p.id, p.hero]));
-    expect(heroes).toEqual({ a: 'bubu', b: 'dudu' });
+    expect(heroes).toEqual({ a: 'dudu', b: 'bubu' });
     expect(view(game).phase).toBe('play');
+  });
+
+  it('chọn ảnh: không chọn được nhân vật người kia đang giữ, đổi ⇄ thì về ảnh đầu', () => {
+    const game = new Game('ROOM2', { send: () => undefined }, seeded(2));
+    game.join('a', 'An', true);
+    game.join('b', 'Bình', false);
+    const me = (id: string) => view(game).players.find((p) => p.id === id)!;
+    game.handle('a', { t: 'pick', hero: 'dudu', skin: 2 });
+    expect(me('a')).toMatchObject({ hero: 'dudu', skin: 2 });
+    game.handle('b', { t: 'pick', hero: 'dudu', skin: 1 }); // Dudu đã có chủ
+    expect(me('b')).toMatchObject({ hero: 'bubu', skin: 0 });
+    game.handle('b', { t: 'pick', hero: 'bubu', skin: 3 });
+    expect(me('b')).toMatchObject({ hero: 'bubu', skin: 3 });
+    game.handle('b', { t: 'pick', hero: 'bubu', skin: -1 }); // ảnh không hợp lệ
+    expect(me('b').skin).toBe(3);
+    game.handle('a', { t: 'swap' });
+    expect(me('a')).toMatchObject({ hero: 'bubu', skin: 0 });
+    expect(me('b')).toMatchObject({ hero: 'dudu', skin: 0 });
   });
 
   it('móc trúng vàng, kéo lên và được cộng tiền', () => {
     const { game } = setup();
-    setItems(game, [['goldM', PIVOTS.bubu.x, 400], ['goldS', 900, 600]]);
+    setItems(game, [['goldM', PIVOTS.dudu.x, 400], ['goldS', 900, 600]]);
     game.handle('a', { t: 'fire', at: Date.now() }); // pha 0 → thả thẳng xuống
     expect(view(game).players.find((p) => p.id === 'a')!.claw.state).toBe('extend');
     vi.advanceTimersByTime(10_000);
@@ -103,7 +121,7 @@ describe('ván chơi', () => {
 
   it('không thả móc lại khi móc đang chạy', () => {
     const { game } = setup();
-    setItems(game, [['rockL', PIVOTS.bubu.x, 500], ['goldS', 900, 600]]);
+    setItems(game, [['rockL', PIVOTS.dudu.x, 500], ['goldS', 900, 600]]);
     game.handle('a', { t: 'fire', at: Date.now() });
     const before = view(game).players.find((p) => p.id === 'a')!.claw;
     vi.advanceTimersByTime(100);
@@ -113,7 +131,7 @@ describe('ván chơi', () => {
 
   it('thùng TNT nổ phá các món xung quanh', () => {
     const { game } = setup();
-    const x = PIVOTS.bubu.x;
+    const x = PIVOTS.dudu.x;
     setItems(game, [['tnt', x, 300], ['goldL', x + 90, 330], ['goldS', 900, 640]]);
     game.handle('a', { t: 'fire', at: Date.now() });
     vi.advanceTimersByTime(5_000);
@@ -124,7 +142,7 @@ describe('ván chơi', () => {
 
   it('thuốc nổ phá món đang kéo', () => {
     const { game } = setup();
-    setItems(game, [['goldXL', PIVOTS.bubu.x, 450], ['goldS', 900, 640]]);
+    setItems(game, [['goldXL', PIVOTS.dudu.x, 450], ['goldS', 900, 640]]);
     (game as unknown as { players: Map<string, { dynamite: number }> }).players.get('a')!.dynamite = 1;
     game.handle('a', { t: 'fire', at: Date.now() });
     vi.advanceTimersByTime(1_000); // đã chạm, đang kéo rất chậm
@@ -148,7 +166,7 @@ describe('ván chơi', () => {
 
   it('Đối đầu: hết màn thì vào cửa hàng, mua đồ trừ tiền của mình', () => {
     const { game } = setup('versus');
-    setItems(game, [['goldL', PIVOTS.bubu.x, 400], ['goldS', 900, 600]]);
+    setItems(game, [['goldL', PIVOTS.dudu.x, 400], ['goldS', 900, 600]]);
     game.handle('a', { t: 'fire', at: Date.now() });
     vi.advanceTimersByTime(GAME.levelTime + GAME.levelEndTime);
     const room = view(game);
@@ -167,7 +185,7 @@ describe('ván chơi', () => {
 
   it('dọn sạch bãi thì kết thúc màn sớm', () => {
     const { game } = setup();
-    setItems(game, [['goldS', PIVOTS.bubu.x, 300]]);
+    setItems(game, [['goldS', PIVOTS.dudu.x, 300]]);
     game.handle('a', { t: 'fire', at: Date.now() });
     vi.advanceTimersByTime(3_000);
     expect(view(game).phase).toBe('levelEnd');

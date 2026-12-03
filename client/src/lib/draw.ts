@@ -150,8 +150,8 @@ function spriteBox(sprite: HTMLCanvasElement) {
   return { w: sprite.width * k, h: SPRITE_H };
 }
 
-function drawCharacter(ctx: Ctx, hero: Hero, level: number, x: number, bottom: number) {
-  const sprite = spriteFor(hero, level);
+function drawCharacter(ctx: Ctx, hero: Hero, skin: number, x: number, bottom: number) {
+  const sprite = spriteFor(hero, skin);
   if (!sprite) return drawBear(ctx, hero, x, bottom, SPRITE_H - 6);
   const { w, h } = spriteBox(sprite);
   ctx.drawImage(sprite, x - w / 2, bottom - h, w, h);
@@ -207,7 +207,7 @@ function drawMiner(ctx: Ctx, scene: Scene, p: PlayerView) {
   drawReel(ctx, pivot, spin);
   ctx.save();
   if (!p.connected) ctx.globalAlpha = 0.4;
-  drawCharacter(ctx, p.hero, scene.room.level, cx, WORLD.groundY - 4 + bob);
+  drawCharacter(ctx, p.hero, p.skin, cx, WORLD.groundY - 4 + bob);
   ctx.restore();
   if (p.id === scene.you) drawYouMarker(ctx, cx, 14, scene.now);
 }

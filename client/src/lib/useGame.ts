@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLAW, PIVOTS, dirOf, rayToWall, swingPhase } from '../../../shared/physics';
-import type { ClientMsg, Fx, Mode, PlayerView, RoomView, ServerMsg, ShopKey } from '../../../shared/protocol';
+import type { ClientMsg, Fx, Hero, Mode, PlayerView, RoomView, ServerMsg, ShopKey } from '../../../shared/protocol';
 import { wsUrl } from './config';
 import { Connection, type Status } from './connection';
 import { cashAnchor, type Effects } from './draw';
@@ -153,6 +153,7 @@ export function useGame(code: string, create: boolean, name: string) {
       dynamite: () => send({ t: 'dynamite' }),
       setMode: (mode: Mode) => send({ t: 'mode', mode }),
       swap: () => send({ t: 'swap' }),
+      pick: (hero: Hero, skin: number) => send({ t: 'pick', hero, skin }),
       start: () => send({ t: 'start' }),
       toLobby: () => send({ t: 'lobby' }),
       buy: (key: ShopKey) => {

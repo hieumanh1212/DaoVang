@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { GAME, HEROES, type Mode, type RoomView } from '../../../shared/protocol';
+import { useEffect, useState } from 'react';
+import { GAME, HEROES, type Hero, type Mode, type PlayerView, type RoomView } from '../../../shared/protocol';
 import { inviteLink } from '../lib/config';
-import { HERO_NAME } from '../lib/sprites';
+import { HERO_NAME, allPortraitUrls } from '../lib/sprites';
 import { HeroPortrait } from './HeroPortrait';
 
 interface Props {
@@ -10,6 +10,7 @@ interface Props {
   onStart: () => void;
   onMode: (mode: Mode) => void;
   onSwap: () => void;
+  onPick: (hero: Hero, skin: number) => void;
 }
 
 const MODE_INFO: Record<Mode, { emoji: string; label: string; desc: string }> = {
@@ -48,13 +49,76 @@ function Team({ room, you, isHost, onSwap }: { room: RoomView; you: string | nul
         const p = room.players.find((x) => x.hero === hero);
         return (
           <div key={hero} className={`team-slot ${p ? '' : 'empty'}`}>
-            <HeroPortrait hero={hero} />
+            <HeroPortrait hero={hero} skin={p?.skin ?? 0} />
             <b>{HERO_NAME[hero]}</b>
             <span className="muted small">{p ? `${p.name}${p.id === you ? ' (bạn)' : ''}` : 'đang chờ…'}</span>
           </div>
         );
       })}
-      {isHost && <button className="btn small swap-btn" onClick={onSwap} title="Đổi nhân vật">⇄</button>}
+      {isHost && room.players.length === 2 && (
+        <button className="btn small swap-btn" onClick={onSwap} title="Đổi nhân vật cho nhau">⇄</button>
+      )}
+    </div>
+  );
+}
+
+function useHeroUrls(hero: Hero): string[] {
+  const [urls, setUrls] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void allPortraitUrls(hero).then((u) => alive && setUrls(u));
+    return () => {
+      alive = false;
+    };
+  }, [hero]);
+  return urls;
+}
+
+interface HeroSkinsProps {
+  hero: Hero;
+  me: PlayerView;
+  owner: PlayerView | undefined;
+  onPick: (hero: Hero, skin: number) => void;
+}
+
+/** Các ảnh của 1 nhân vật. Nhân vật người kia đang giữ thì bị khoá. */
+function HeroSkins({ hero, me, owner, onPick }: HeroSkinsProps) {
+  const urls = useHeroUrls(hero);
+  const lockedBy = owner && owner.id !== me.id ? owner : null;
+  const count = Math.max(1, urls.length);
+  const selected = me.hero === hero ? me.skin % count : -1;
+  return (
+    <div className={`skin-row ${lockedBy ? 'locked' : ''}`}>
+      <div className="skin-head">
+        <b>{HERO_NAME[hero]}</b>
+        {lockedBy && <small className="muted">🔒 {lockedBy.name} đã chọn</small>}
+      </div>
+      <div className="skin-grid">
+        {Array.from({ length: count }, (_, i) => (
+          <button
+            key={i}
+            className={`skin ${i === selected ? 'active' : ''}`}
+            disabled={!!lockedBy}
+            onClick={() => onPick(hero, i)}
+            title={`${HERO_NAME[hero]} ${i + 1}`}
+          >
+            {urls[i] ? <img src={urls[i]} alt={`${HERO_NAME[hero]} ${i + 1}`} /> : <HeroPortrait hero={hero} small />}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SkinPicker({ room, you, onPick }: { room: RoomView; you: string | null; onPick: HeroSkinsProps['onPick'] }) {
+  const me = room.players.find((p) => p.id === you);
+  if (!me) return null;
+  return (
+    <div className="skin-picker">
+      <div className="invite-title">🎨 Chọn nhân vật và ảnh của bạn</div>
+      {HEROES.map((hero) => (
+        <HeroSkins key={hero} hero={hero} me={me} owner={room.players.find((p) => p.hero === hero)} onPick={onPick} />
+      ))}
     </div>
   );
 }
@@ -96,7 +160,7 @@ function Rules({ mode }: { mode: Mode }) {
   );
 }
 
-export function Lobby({ room, you, onStart, onMode, onSwap }: Props) {
+export function Lobby({ room, you, onStart, onMode, onSwap, onPick }: Props) {
   const isHost = you === room.hostId;
   const ready = room.players.length === 2 && room.players.every((p) => p.connected);
   const host = room.players.find((p) => p.id === room.hostId);
@@ -105,6 +169,7 @@ export function Lobby({ room, you, onStart, onMode, onSwap }: Props) {
       <h2>⛺ Phòng chờ</h2>
       {!ready && <InviteBox code={room.code} />}
       <Team room={room} you={you} isHost={isHost} onSwap={onSwap} />
+      <SkinPicker room={room} you={you} onPick={onPick} />
       <ModePicker mode={room.mode} editable={isHost} onMode={onMode} />
       <Rules mode={room.mode} />
       {isHost ? (

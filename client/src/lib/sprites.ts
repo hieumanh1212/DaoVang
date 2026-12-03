@@ -212,17 +212,30 @@ export function loadSprites(): Promise<void> {
   return loading;
 }
 
-/** Ảnh nhân vật dùng cho màn `level` (nhiều ảnh thì mỗi màn đổi 1 ảnh, 2 máy thấy giống nhau) */
-export function spriteFor(hero: Hero, level: number): HTMLCanvasElement | null {
+/** Ảnh nhân vật người chơi đã chọn (số thứ tự theo tên file; 2 máy cùng bản deploy thấy giống nhau) */
+export function spriteFor(hero: Hero, skin: number): HTMLCanvasElement | null {
   const list = SPRITES[hero];
   if (!list.length) return null;
-  return list[Math.max(0, level - 1) % list.length];
+  return list[Math.max(0, skin) % list.length];
 }
 
 export const HERO_NAME: Record<Hero, string> = { bubu: 'Bubu', dudu: 'Dudu' };
 
-/** Ảnh đại diện (đã xoá nền) để hiện trong phòng chờ */
-export async function portraitUrl(hero: Hero): Promise<string | null> {
+const urlCache = new Map<HTMLCanvasElement, string>();
+const toUrl = (c: HTMLCanvasElement) => {
+  if (!urlCache.has(c)) urlCache.set(c, c.toDataURL());
+  return urlCache.get(c)!;
+};
+
+/** Ảnh (đã xoá nền) để hiện trong phòng chờ */
+export async function portraitUrl(hero: Hero, skin = 0): Promise<string | null> {
   await loadSprites();
-  return SPRITES[hero][0]?.toDataURL() ?? null;
+  const sprite = spriteFor(hero, skin);
+  return sprite ? toUrl(sprite) : null;
+}
+
+/** Tất cả ảnh của 1 nhân vật (để chọn trong phòng chờ) */
+export async function allPortraitUrls(hero: Hero): Promise<string[]> {
+  await loadSprites();
+  return SPRITES[hero].map(toUrl);
 }

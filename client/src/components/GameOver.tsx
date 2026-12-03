@@ -32,7 +32,7 @@ export function GameOver({ room, you, onRestart, onLobby }: Props) {
       <div className="podium">
         {sorted.map((p, i) => (
           <div key={p.id} className={`podium-slot ${i === 0 ? 'first' : ''}`}>
-            <HeroPortrait hero={p.hero} small />
+            <HeroPortrait hero={p.hero} skin={p.skin} small />
             <b>{HERO_NAME[p.hero]} · {p.name}</b>
             <span className="podium-money">${p.money}</span>
             {room.mode === 'coop' && <small className="muted">đóng góp</small>}

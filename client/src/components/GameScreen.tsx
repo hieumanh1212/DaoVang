@@ -164,7 +164,7 @@ interface StageProps extends ControlsProps {
 function Stage({ state, actions, effects, screen, onLeave }: StageProps) {
   const room = state.room!;
   if (room.phase === 'lobby') {
-    return <Lobby room={room} you={state.you} onStart={actions.start} onMode={actions.setMode} onSwap={actions.swap} />;
+    return <Lobby room={room} you={state.you} onStart={actions.start} onMode={actions.setMode} onSwap={actions.swap} onPick={actions.pick} />;
   }
   if (room.phase === 'gameOver') {
     return <GameOver room={room} you={state.you} onRestart={actions.start} onLobby={actions.toLobby} />;

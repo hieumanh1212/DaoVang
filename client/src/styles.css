@@ -381,3 +381,18 @@ html:has(.game.playing), html:has(.game.playing) body { overflow: hidden; oversc
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Chọn nhân vật + ảnh trong phòng chờ */
+.skin-picker { display: flex; flex-direction: column; gap: 0.5rem; border: var(--border); border-radius: 16px; padding: 0.7rem; background: #fff8e0; }
+.skin-row.locked { opacity: 0.5; }
+.skin-head { display: flex; align-items: baseline; gap: 0.5rem; }
+.skin-grid { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.2rem; }
+.skin {
+  width: 68px; height: 68px; padding: 3px; display: grid; place-items: center;
+  border: 2px solid var(--ink); border-radius: 14px; background: #fff; box-shadow: 2px 2px 0 var(--ink);
+}
+.skin img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.skin .hero-portrait.small { width: 58px; height: 58px; }
+.skin.active { background: var(--yellow); border-width: 3px; transform: rotate(-3deg) scale(1.06); box-shadow: var(--shadow-sm); }
+.skin:disabled { cursor: not-allowed; }
+@media (max-width: 600px) { .skin { width: 58px; height: 58px; } }

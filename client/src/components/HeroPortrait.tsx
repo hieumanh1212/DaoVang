@@ -15,15 +15,15 @@ function BearCanvas({ hero }: { hero: Hero }) {
   return <canvas ref={ref} width={120} height={120} />;
 }
 
-export function HeroPortrait({ hero, small }: { hero: Hero; small?: boolean }) {
+export function HeroPortrait({ hero, skin = 0, small }: { hero: Hero; skin?: number; small?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    void portraitUrl(hero).then((u) => alive && setUrl(u));
+    void portraitUrl(hero, skin).then((u) => alive && setUrl(u));
     return () => {
       alive = false;
     };
-  }, [hero]);
+  }, [hero, skin]);
   return (
     <span className={`hero-portrait ${small ? 'small' : ''}`} title={HERO_NAME[hero]}>
       {url ? <img src={url} alt={HERO_NAME[hero]} /> : <BearCanvas hero={hero} />}

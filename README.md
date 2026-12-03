@@ -40,7 +40,9 @@ dao-vang/dudu/   ← ảnh Dudu
 ```
 
 - **PNG nền trong suốt** là đẹp nhất. Ảnh **JPG nền trắng hoặc nền một màu** cũng được, game tự xoá nền.
-- Có nhiều ảnh thì **mỗi màn đổi 1 ảnh** (2 máy thấy giống nhau).
+- Chủ phòng mặc định là **Dudu**, người vào sau là **Bubu**. Trong phòng chờ, mỗi người **tự chọn nhân vật và ảnh** của mình.
+  Nhân vật người kia đang giữ thì bị khoá (chủ phòng chọn Dudu thì người sau chỉ chọn được các ảnh Bubu). Chủ phòng bấm **⇄** để đổi nhân vật cho nhau.
+- Ảnh được đánh số theo tên file. Thêm ảnh mới thì đặt tên sao cho xếp **sau** các ảnh cũ để không làm lệch lựa chọn.
 - Thư mục còn trống thì game vẽ gấu bằng code (Bubu trắng, Dudu nâu).
 - Chạy local: thêm / xoá ảnh xong thì **tắt và chạy lại** `start.bat` để Vite nhận ảnh mới.
 
