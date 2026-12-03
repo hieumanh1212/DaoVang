@@ -148,12 +148,17 @@ function dropSpecks(d: Uint8ClampedArray, w: number, h: number) {
   }
 }
 
-function removeBackground(d: Uint8ClampedArray, w: number, h: number) {
-  if (cornerIndexes(w, h).some((i) => d[i * 4 + 3] < 250)) return; // PNG đã trong suốt sẵn
+/**
+ * Xoá nền. Trả về false nếu ảnh không dùng được: nền là cảnh vật nhiều màu (4 góc khác màu nhau)
+ * → không tách được nhân vật, ảnh sẽ bị bỏ qua thay vì hiện thành ô vuông.
+ */
+function removeBackground(d: Uint8ClampedArray, w: number, h: number): boolean {
+  if (cornerIndexes(w, h).some((i) => d[i * 4 + 3] < 250)) return true; // PNG đã trong suốt sẵn
   const ref = backgroundColor(d, w, h);
-  if (!ref) return;
+  if (!ref) return false;
   floodBackground(d, w, h, ref);
   dropSpecks(d, w, h);
+  return true;
 }
 
 interface Box { x: number; y: number; w: number; h: number }
@@ -192,7 +197,10 @@ async function loadSprite(url: string): Promise<HTMLCanvasElement | null> {
   const fctx = full.getContext('2d', { willReadFrequently: true })!;
   fctx.drawImage(img, 0, 0, w, h);
   const data = fctx.getImageData(0, 0, w, h);
-  removeBackground(data.data, w, h);
+  if (!removeBackground(data.data, w, h)) {
+    console.info('Bỏ qua ảnh vì không tách được nền:', url);
+    return null;
+  }
   fctx.putImageData(data, 0, 0);
   const box = opaqueBox(data.data, w, h);
   const out = makeCanvas(box.w, box.h);
