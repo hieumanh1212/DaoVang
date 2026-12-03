@@ -1,0 +1,175 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ITEMS } from '../shared/items';
+import { CLAW, PIVOTS, WORLD, dirOf, firstHit, rayHit, rayToWall } from '../shared/physics';
+import { GAME, type ItemKind, type ItemView, type RoomView, type ServerMsg } from '../shared/protocol';
+import { generateField, minFieldValue, seeded, targetFor } from '../server/src/field';
+import { Game } from '../server/src/game';
+
+describe('hình học móc câu', () => {
+  it('thả thẳng xuống trúng món nằm ngay bên dưới', () => {
+    const p = PIVOTS.bubu;
+    const item = { x: p.x, y: 400, r: 20 };
+    const dist = rayHit(p, dirOf(0), item);
+    expect(dist).toBeCloseTo(400 - p.y - 20 - CLAW.radius, 5);
+  });
+
+  it('trượt món nằm lệch sang bên', () => {
+    expect(rayHit(PIVOTS.bubu, dirOf(0), { x: PIVOTS.bubu.x + 100, y: 400, r: 20 })).toBeNull();
+  });
+
+  it('chọn món gần nhất trên đường đi', () => {
+    const p = PIVOTS.dudu;
+    const items = [{ x: p.x, y: 500, r: 20 }, { x: p.x, y: 300, r: 20 }];
+    expect(firstHit(p, dirOf(0), items, 1000)?.item.y).toBe(300);
+  });
+
+  it('thả xiên thì chạm mép bên', () => {
+    const d = dirOf(CLAW.swingAmp);
+    const dist = rayToWall(PIVOTS.dudu, d);
+    expect(PIVOTS.dudu.x + d.x * dist).toBeCloseTo(WORLD.w - CLAW.radius, 3);
+  });
+});
+
+describe('bãi đào', () => {
+  it('các món không chồng lên nhau và đủ giá trị', () => {
+    for (let level = 1; level <= 8; level++) {
+      const items = generateField(level, seeded(level * 7));
+      const value = items.reduce((s, it) => s + ITEMS[it.kind].value, 0);
+      expect(value).toBeGreaterThanOrEqual(minFieldValue(level));
+      for (const a of items) {
+        for (const b of items) {
+          if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r);
+        }
+      }
+    }
+  });
+
+  it('mục tiêu tăng dần', () => {
+    for (let l = 2; l < 15; l++) expect(targetFor(l)).toBeGreaterThan(targetFor(l - 1));
+  });
+});
+
+// ───────────────────────── Luồng chơi ─────────────────────────
+
+function setup(mode: 'coop' | 'versus' = 'coop') {
+  const inbox = new Map<string, ServerMsg[]>();
+  const game = new Game('ROOM1', {
+    send: (id, msg) => {
+      if (!inbox.has(id)) inbox.set(id, []);
+      inbox.get(id)!.push(msg);
+    },
+  }, seeded(1));
+  game.join('a', 'An', true);
+  game.join('b', 'Bình', false);
+  game.handle('a', { t: 'mode', mode });
+  game.handle('a', { t: 'start' });
+  vi.advanceTimersByTime(GAME.introTime);
+  return { game, inbox };
+}
+
+const view = (game: Game): RoomView => game.view();
+
+/** Thay bãi đào bằng danh sách món tự chọn */
+function setItems(game: Game, items: Array<[ItemKind, number, number]>) {
+  const list: ItemView[] = items.map(([kind, x, y], i) => ({ id: 100 + i, kind, x, y, r: ITEMS[kind].r, claimedBy: null }));
+  (game as unknown as { mining: { items: ItemView[] } }).mining.items = list;
+}
+
+describe('ván chơi', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('người đầu tiên là Bubu, người sau là Dudu', () => {
+    const { game } = setup();
+    const heroes = Object.fromEntries(view(game).players.map((p) => [p.id, p.hero]));
+    expect(heroes).toEqual({ a: 'bubu', b: 'dudu' });
+    expect(view(game).phase).toBe('play');
+  });
+
+  it('móc trúng vàng, kéo lên và được cộng tiền', () => {
+    const { game } = setup();
+    setItems(game, [['goldM', PIVOTS.bubu.x, 400], ['goldS', 900, 600]]);
+    game.handle('a', { t: 'fire', at: Date.now() }); // pha 0 → thả thẳng xuống
+    expect(view(game).players.find((p) => p.id === 'a')!.claw.state).toBe('extend');
+    vi.advanceTimersByTime(10_000);
+    const room = view(game);
+    expect(room.teamMoney).toBe(ITEMS.goldM.value);
+    expect(room.players.find((p) => p.id === 'a')!.money).toBe(ITEMS.goldM.value);
+    expect(room.items.map((it) => it.kind)).toEqual(['goldS']);
+  });
+
+  it('không thả móc lại khi móc đang chạy', () => {
+    const { game } = setup();
+    setItems(game, [['rockL', PIVOTS.bubu.x, 500], ['goldS', 900, 600]]);
+    game.handle('a', { t: 'fire', at: Date.now() });
+    const before = view(game).players.find((p) => p.id === 'a')!.claw;
+    vi.advanceTimersByTime(100);
+    game.handle('a', { t: 'fire', at: Date.now() });
+    expect(view(game).players.find((p) => p.id === 'a')!.claw.at).toBe(before.at);
+  });
+
+  it('thùng TNT nổ phá các món xung quanh', () => {
+    const { game } = setup();
+    const x = PIVOTS.bubu.x;
+    setItems(game, [['tnt', x, 300], ['goldL', x + 90, 330], ['goldS', 900, 640]]);
+    game.handle('a', { t: 'fire', at: Date.now() });
+    vi.advanceTimersByTime(5_000);
+    const room = view(game);
+    expect(room.items.map((it) => it.kind)).toEqual(['goldS']);
+    expect(room.teamMoney).toBe(0);
+  });
+
+  it('thuốc nổ phá món đang kéo', () => {
+    const { game } = setup();
+    setItems(game, [['goldXL', PIVOTS.bubu.x, 450], ['goldS', 900, 640]]);
+    (game as unknown as { players: Map<string, { dynamite: number }> }).players.get('a')!.dynamite = 1;
+    game.handle('a', { t: 'fire', at: Date.now() });
+    vi.advanceTimersByTime(1_000); // đã chạm, đang kéo rất chậm
+    expect(view(game).players.find((p) => p.id === 'a')!.claw.itemId).not.toBeNull();
+    game.handle('a', { t: 'dynamite' });
+    vi.advanceTimersByTime(2_000);
+    const me = view(game).players.find((p) => p.id === 'a')!;
+    expect(me.claw.state).toBe('swing');
+    expect(me.dynamite).toBe(0);
+    expect(view(game).teamMoney).toBe(0);
+  });
+
+  it('Hợp sức: không đạt mục tiêu thì thua', () => {
+    const { game } = setup('coop');
+    vi.advanceTimersByTime(GAME.levelTime);
+    expect(view(game).phase).toBe('levelEnd');
+    expect(view(game).result?.passed).toBe(false);
+    vi.advanceTimersByTime(GAME.levelEndTime);
+    expect(view(game).phase).toBe('gameOver');
+  });
+
+  it('Đối đầu: hết màn thì vào cửa hàng, mua đồ trừ tiền của mình', () => {
+    const { game } = setup('versus');
+    setItems(game, [['goldL', PIVOTS.bubu.x, 400], ['goldS', 900, 600]]);
+    game.handle('a', { t: 'fire', at: Date.now() });
+    vi.advanceTimersByTime(GAME.levelTime + GAME.levelEndTime);
+    const room = view(game);
+    expect(room.phase).toBe('shop');
+    const offer = room.shop![0];
+    const before = room.players.find((p) => p.id === 'a')!.money;
+    game.handle('a', { t: 'buy', key: offer.key });
+    const after = view(game).players.find((p) => p.id === 'a')!;
+    if (before >= offer.price) expect(after.money).toBe(before - offer.price);
+    else expect(after.money).toBe(before);
+    game.handle('a', { t: 'ready' });
+    game.handle('b', { t: 'ready' });
+    expect(view(game).phase).toBe('intro');
+    expect(view(game).level).toBe(2);
+  });
+
+  it('dọn sạch bãi thì kết thúc màn sớm', () => {
+    const { game } = setup();
+    setItems(game, [['goldS', PIVOTS.bubu.x, 300]]);
+    game.handle('a', { t: 'fire', at: Date.now() });
+    vi.advanceTimersByTime(3_000);
+    expect(view(game).phase).toBe('levelEnd');
+  });
+});

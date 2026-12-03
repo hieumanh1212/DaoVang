@@ -1,0 +1,119 @@
+import { useState } from 'react';
+import { GAME, HEROES, type Mode, type RoomView } from '../../../shared/protocol';
+import { inviteLink } from '../lib/config';
+import { HERO_NAME } from '../lib/sprites';
+import { HeroPortrait } from './HeroPortrait';
+
+interface Props {
+  room: RoomView;
+  you: string | null;
+  onStart: () => void;
+  onMode: (mode: Mode) => void;
+  onSwap: () => void;
+}
+
+const MODE_INFO: Record<Mode, { emoji: string; label: string; desc: string }> = {
+  coop: { emoji: '🤝', label: 'Hợp sức', desc: 'Chung túi tiền, cùng vượt mục tiêu từng màn' },
+  versus: { emoji: '⚔️', label: 'Đối đầu', desc: `${GAME.versusLevels} màn, ai đào nhiều tiền hơn thắng` },
+};
+
+function InviteBox({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  const link = inviteLink(code);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      prompt('Sao chép link này gửi cho bạn:', link);
+    }
+  };
+  return (
+    <div className="invite">
+      <div className="invite-title">📨 Rủ bạn vào đào vàng cùng</div>
+      <div className="invite-row">
+        <input readOnly value={link} onFocus={(e) => e.target.select()} />
+        <button className="btn primary" onClick={copy}>{copied ? '✔ Đã chép' : '📋 Chép link'}</button>
+      </div>
+      <div className="muted small">hoặc đọc mã phòng: <b className="code">{code}</b></div>
+    </div>
+  );
+}
+
+function Team({ room, you, isHost, onSwap }: { room: RoomView; you: string | null; isHost: boolean; onSwap: () => void }) {
+  return (
+    <div className="team">
+      {HEROES.map((hero) => {
+        const p = room.players.find((x) => x.hero === hero);
+        return (
+          <div key={hero} className={`team-slot ${p ? '' : 'empty'}`}>
+            <HeroPortrait hero={hero} />
+            <b>{HERO_NAME[hero]}</b>
+            <span className="muted small">{p ? `${p.name}${p.id === you ? ' (bạn)' : ''}` : 'đang chờ…'}</span>
+          </div>
+        );
+      })}
+      {isHost && <button className="btn small swap-btn" onClick={onSwap} title="Đổi nhân vật">⇄</button>}
+    </div>
+  );
+}
+
+function ModePicker({ mode, editable, onMode }: { mode: Mode; editable: boolean; onMode: (m: Mode) => void }) {
+  return (
+    <div className="mode-picker" role="radiogroup" aria-label="Chế độ chơi">
+      {(['coop', 'versus'] as Mode[]).map((m) => (
+        <button
+          key={m}
+          role="radio"
+          aria-checked={mode === m}
+          className={`mode-card mode-${m} ${mode === m ? 'active' : ''}`}
+          disabled={!editable && mode !== m}
+          onClick={() => editable && onMode(m)}
+        >
+          <span className="mode-emoji">{MODE_INFO[m].emoji}</span>
+          <b>{MODE_INFO[m].label}</b>
+          <small>{MODE_INFO[m].desc}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Rules({ mode }: { mode: Mode }) {
+  return (
+    <ul className="rules">
+      <li>Móc câu tự đung đưa. Bấm <kbd>Space</kbd> / <kbd>↓</kbd> hoặc <b>chạm vào bãi đào</b> để thả móc.</li>
+      <li>Vàng to, đá to kéo <b>rất chậm</b>. Kim cương nhỏ mà có võ 💎. Túi <b>?</b> thì hên xui.</li>
+      <li>🧨 Đang kéo cục nặng? Bấm <kbd>↑</kbd> hoặc nút 🧨 cho nổ tung. Móc trúng thùng TNT thì nổ banh xung quanh!</li>
+      <li>Mỗi màn {GAME.levelTime / 1000} giây. Hết màn có cửa hàng mua đồ hỗ trợ.</li>
+      {mode === 'coop' ? (
+        <li>🤝 Hai bạn <b>chung túi tiền</b>, phải đạt <b>mục tiêu</b> mới qua màn. Chơi tới khi trượt thì thôi!</li>
+      ) : (
+        <li>⚔️ Mỗi người một túi. Sau {GAME.versusLevels} màn ai nhiều tiền hơn thắng. Nhanh tay giành vàng nha!</li>
+      )}
+    </ul>
+  );
+}
+
+export function Lobby({ room, you, onStart, onMode, onSwap }: Props) {
+  const isHost = you === room.hostId;
+  const ready = room.players.length === 2 && room.players.every((p) => p.connected);
+  const host = room.players.find((p) => p.id === room.hostId);
+  return (
+    <section className="panel lobby">
+      <h2>⛺ Phòng chờ</h2>
+      {!ready && <InviteBox code={room.code} />}
+      <Team room={room} you={you} isHost={isHost} onSwap={onSwap} />
+      <ModePicker mode={room.mode} editable={isHost} onMode={onMode} />
+      <Rules mode={room.mode} />
+      {isHost ? (
+        <button className="btn primary big" disabled={!ready} onClick={onStart}>
+          {ready ? '⛏️ Bắt đầu đào!' : 'Chờ đủ 2 người…'}
+        </button>
+      ) : (
+        <p className="muted center">Chờ {host?.name ?? 'chủ phòng'} bấm bắt đầu… 🥁</p>
+      )}
+    </section>
+  );
+}
