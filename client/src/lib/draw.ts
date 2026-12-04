@@ -346,10 +346,13 @@ function lightHole(ctx: Ctx, x: number, y: number, r: number) {
 /** Bóng tối phủ bãi đào, chỉ sáng quanh đầu móc của cả 2 người (vẽ ở nửa độ phân giải cho nhẹ) */
 function drawNight(ctx: Ctx, scene: Scene) {
   const c = (nightCanvas ??= document.createElement('canvas'));
-  c.width = WORLD.w * NIGHT_SCALE;
-  c.height = WORLD.h * NIGHT_SCALE;
+  if (c.width !== WORLD.w * NIGHT_SCALE) {
+    c.width = WORLD.w * NIGHT_SCALE;
+    c.height = WORLD.h * NIGHT_SCALE;
+  }
   const n = c.getContext('2d')!;
   n.setTransform(NIGHT_SCALE, 0, 0, NIGHT_SCALE, 0, 0);
+  n.clearRect(0, 0, WORLD.w, WORLD.h);
   n.fillStyle = 'rgba(8,6,24,0.96)';
   n.fillRect(0, WORLD.groundY, WORLD.w, WORLD.h - WORLD.groundY);
   n.globalCompositeOperation = 'destination-out';
@@ -368,13 +371,18 @@ function drawNight(ctx: Ctx, scene: Scene) {
 
 interface Ground {
   canvas: HTMLCanvasElement | null;
+  /** Bãi đào của tin phòng gần nhất (đổi tham chiếu mỗi khi server gửi tin) */
   items: ItemView[] | null;
   held: string;
+  /** Các món nằm yên đã vẽ: id + vị trí. Tin mới mà các món này không đổi thì không vẽ lại. */
+  sig: string;
+  /** Kim cương nằm yên (vẽ tia lấp lánh mỗi khung hình) */
+  diamonds: ItemView[];
   w: number;
   h: number;
 }
 
-const ground: Ground = { canvas: null, items: null, held: '', w: 0, h: 0 };
+const ground: Ground = { canvas: null, items: null, held: '', sig: '', diamonds: [], w: 0, h: 0 };
 
 const heldKey = (room: RoomView) =>
   room.players.map((p) => (p.claw.state === 'retract' ? p.claw.itemId : '')).join(',');
@@ -396,9 +404,13 @@ function drawMovers(ctx: Ctx, scene: Scene) {
 }
 
 function groundLayer(room: RoomView, w: number, h: number): HTMLCanvasElement {
+  const sameSize = ground.canvas && ground.w === w && ground.h === h;
+  if (sameSize && ground.items === room.items) return ground.canvas!;
   const held = heldKey(room);
-  const fresh = ground.canvas && ground.items === room.items && ground.held === held && ground.w === w && ground.h === h;
-  if (fresh) return ground.canvas!;
+  const still = lying(room, held);
+  const sig = still.map((it) => `${it.id}:${it.x}:${it.y}`).join('|');
+  Object.assign(ground, { items: room.items, held });
+  if (sameSize && sig === ground.sig) return ground.canvas!;
   const c = ground.canvas ?? document.createElement('canvas');
   if (c.width !== w || c.height !== h) {
     c.width = w;
@@ -407,15 +419,14 @@ function groundLayer(room: RoomView, w: number, h: number): HTMLCanvasElement {
   const ctx = c.getContext('2d')!;
   ctx.setTransform(w / WORLD.w, 0, 0, w / WORLD.w, 0, 0);
   ctx.drawImage(background(), 0, 0, WORLD.w, WORLD.h);
-  for (const it of lying(room, held)) drawItem(ctx, it.kind, it.x, it.y, ITEMS[it.kind].r, it.id, null);
-  Object.assign(ground, { canvas: c, items: room.items, held, w, h });
+  for (const it of still) drawItem(ctx, it.kind, it.x, it.y, ITEMS[it.kind].r, it.id, null);
+  Object.assign(ground, { canvas: c, sig, diamonds: still.filter((it) => it.kind === 'diamond'), w, h });
   return c;
 }
 
-function drawSparkles(ctx: Ctx, scene: Scene) {
-  for (const it of lying(scene.room, heldKey(scene.room))) {
-    if (it.kind === 'diamond') drawSparkle(ctx, it.x, it.y, ITEMS[it.kind].r, scene.now);
-  }
+/** Tia lấp lánh của kim cương nằm yên (danh sách tính sẵn khi vẽ lớp nền) */
+function drawSparkles(ctx: Ctx, now: number) {
+  for (const it of ground.diamonds) drawSparkle(ctx, it.x, it.y, ITEMS[it.kind].r, now);
 }
 
 // ───────────────────────── Tổng ─────────────────────────
@@ -425,14 +436,17 @@ export function drawScene(ctx: Ctx, scene: Scene) {
   const { width, height } = ctx.canvas;
   const m = ctx.getTransform();
   const shake = shakeOffset(scene.fx, scene.now);
-  ctx.setTransform(1, 0, 0, 1, shake.x * m.a, shake.y * m.d);
+  // Rung theo số điểm ảnh tròn: dán lớp nền đúng lưới điểm ảnh, không phải nội suy lại cả ảnh
+  const dx = Math.round(shake.x * m.a);
+  const dy = Math.round(shake.y * m.d);
+  ctx.setTransform(1, 0, 0, 1, dx, dy);
   ctx.drawImage(groundLayer(scene.room, width, height), 0, 0);
-  ctx.setTransform(m.a, 0, 0, m.d, shake.x * m.a, shake.y * m.d);
+  ctx.setTransform(m.a, 0, 0, m.d, dx, dy);
   drawMovers(ctx, scene);
   for (const p of scene.room.players) drawRope(ctx, scene, p);
   drawCarriedMega(ctx, scene);
   if (scene.room.special === 'night') drawNight(ctx, scene);
-  drawSparkles(ctx, scene);
+  drawSparkles(ctx, scene.now);
   for (const p of scene.room.players) drawMiner(ctx, scene, p);
   ctx.setTransform(m);
   drawBooms(ctx, scene.fx.booms, scene.now);

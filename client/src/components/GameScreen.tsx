@@ -113,7 +113,8 @@ interface ControlsProps {
 /** Nút thuốc nổ + emoji. Màn ngang gọn: thành cột bên phải, kèm nút tắt tiếng / rời phòng. */
 function Controls({ state, actions, screen, onLeave }: ControlsProps) {
   const me = state.room?.players.find((p) => p.id === state.you);
-  const canBoom = !!me && me.dynamite > 0 && me.claw.state === 'retract' && me.claw.itemId !== null;
+  const held = me?.claw.state === 'retract' ? state.room?.items.find((it) => it.id === me.claw.itemId) : undefined;
+  const canBoom = !!me && me.dynamite > 0 && !!held && held.kind !== 'goldMega';
   return (
     <div className="controls">
       <button

@@ -12,7 +12,7 @@ export const SPECIAL_INFO: Record<Special, { emoji: string; name: string; desc: 
 export function questLabel(q: QuestView): string {
   if (q.kind === 'diamonds') return `💎 ${q.progress}/${q.goal}`;
   if (q.kind === 'bigGold') return `🟡 ${q.progress}/${q.goal}`;
-  return q.failed ? '🪨 ✖' : '🪨 ✔';
+  return q.failed ? 'Né đá ✖' : 'Né đá ✔';
 }
 
 /** Mô tả đầy đủ nhiệm vụ (hiện lúc vào màn) */
