@@ -1,19 +1,34 @@
 import { SHOP } from '../../../shared/items';
 import type { PlayerView, RoomView, ShopOffer } from '../../../shared/protocol';
+import { SPECIAL_INFO, questOk, questText } from '../lib/levelInfo';
 import { HERO_NAME } from '../lib/sprites';
 import type { GameActions } from '../lib/useGame';
 import { useSecondsLeft } from './Hud';
+
+function SpecialNote({ room }: { room: RoomView }) {
+  if (!room.special) return null;
+  const s = SPECIAL_INFO[room.special];
+  return (
+    <p className="special-note">
+      <b>{s.emoji} Màn đặc biệt: {s.name}</b>
+      <br />
+      {s.desc}
+    </p>
+  );
+}
 
 export function IntroOverlay({ room }: { room: RoomView }) {
   return (
     <div className="overlay">
       <div className="overlay-card pop-in">
         <div className="overlay-big">Màn {room.level}</div>
+        <SpecialNote room={room} />
         {room.mode === 'coop' ? (
-          <p>🎯 Mục tiêu: <b>${room.target}</b></p>
+          <p>🎯 Mục tiêu: <b>${room.target}</b> (cần đào thêm ${room.target - room.teamMoney})</p>
         ) : (
           <p>⚔️ Ai nhanh tay hơn nào!</p>
         )}
+        {room.quest && <p>⭐ Nhiệm vụ phụ: <b>{questText(room.quest)}</b> → thưởng ${room.quest.reward}</p>}
         <p className="muted small">Space / ↓ / chạm để thả móc · ↑ để dùng 🧨</p>
       </div>
     </div>
@@ -40,6 +55,7 @@ export function LevelEndOverlay({ room }: { room: RoomView }) {
             </li>
           ))}
         </ul>
+        {room.quest && <p>{questOk(room.quest) ? '✅' : '❌'} Nhiệm vụ phụ: {questText(room.quest)}</p>}
         {room.mode === 'coop' && <p>Túi chung: <b>${room.teamMoney}</b> / ${room.target}</p>}
       </div>
     </div>

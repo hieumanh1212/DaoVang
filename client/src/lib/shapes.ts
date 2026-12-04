@@ -58,7 +58,15 @@ function drawRock(ctx: Ctx, x: number, y: number, r: number, id: number) {
   ctx.stroke();
 }
 
-function drawDiamond(ctx: Ctx, x: number, y: number, r: number, t: number) {
+/** Tia lấp lánh trên viên kim cương (vẽ mỗi khung hình, phần thân kim cương thì vẽ sẵn) */
+export function drawSparkle(ctx: Ctx, x: number, y: number, r: number, t: number) {
+  const s = (Math.sin(t / 250 + x) + 1) / 2;
+  ctx.fillStyle = `rgba(255,255,255,${0.4 + s * 0.6})`;
+  ctx.fillRect(x - 1, y - r * 1.5 - s * 3, 2, 7);
+  ctx.fillRect(x - 3.5, y - r * 1.5 - s * 3 + 2.5, 7, 2);
+}
+
+function drawDiamond(ctx: Ctx, x: number, y: number, r: number, t: number | null) {
   ctx.beginPath();
   ctx.moveTo(x - r, y - r * 0.3);
   ctx.lineTo(x - r * 0.5, y - r * 0.8);
@@ -75,10 +83,7 @@ function drawDiamond(ctx: Ctx, x: number, y: number, r: number, t: number) {
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = '#1f6f96';
   ctx.stroke();
-  const s = (Math.sin(t / 250 + x) + 1) / 2;
-  ctx.fillStyle = `rgba(255,255,255,${0.4 + s * 0.6})`;
-  ctx.fillRect(x - 1, y - r * 1.5 - s * 3, 2, 7);
-  ctx.fillRect(x - 3.5, y - r * 1.5 - s * 3 + 2.5, 7, 2);
+  if (t !== null) drawSparkle(ctx, x, y, r, t);
 }
 
 function drawBag(ctx: Ctx, x: number, y: number, r: number) {
@@ -155,8 +160,53 @@ function drawSkull(ctx: Ctx, x: number, y: number, r: number) {
   ctx.fill();
 }
 
-export function drawItem(ctx: Ctx, kind: ItemKind, x: number, y: number, r: number, id: number, t: number) {
+/** t = null: không vẽ tia lấp lánh (dùng khi vẽ sẵn vào lớp nền) */
+/** Chuột chũi (dir: hướng mặt), moleGem thì ngậm kim cương */
+export function drawMole(ctx: Ctx, x: number, y: number, r: number, dir: 1 | -1, gem: boolean) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir, 1);
+  ctx.fillStyle = '#7a5a45';
+  ctx.strokeStyle = '#3b2a1e';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, r * 1.15, r * 0.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#f2a7b5';
+  ctx.beginPath();
+  ctx.arc(r * 1.1, 0, r * 0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.arc(r * 0.6, -r * 0.3, r * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f4efe2';
+  for (const fx of [-0.6, 0.5]) ctx.fillRect(fx * r - 3, r * 0.7, 6, 4);
+  if (gem) drawDiamond(ctx, r * 1.25, r * 0.45, r * 0.45, null);
+  ctx.restore();
+}
+
+/** Vàng siêu to: cục vàng + nhãn "cần 2 người" */
+function drawMega(ctx: Ctx, x: number, y: number, r: number, id: number) {
+  drawGold(ctx, x, y, r, id);
+  ctx.font = `800 ${Math.round(r * 0.42)}px 'Baloo 2', sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#7a5600';
+  ctx.strokeText('🤝×2', x, y + r * 0.15);
+  ctx.fillStyle = '#fff';
+  ctx.fillText('🤝×2', x, y + r * 0.15);
+}
+
+export function drawItem(ctx: Ctx, kind: ItemKind, x: number, y: number, r: number, id: number, t: number | null) {
   switch (kind) {
+    case 'mole':
+    case 'moleGem':
+      return drawMole(ctx, x, y, r, 1, kind === 'moleGem');
+    case 'goldMega':
+      return drawMega(ctx, x, y, r, id);
     case 'rockS':
     case 'rockL':
       return drawRock(ctx, x, y, r, id);

@@ -23,7 +23,14 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
   tnt: { r: 22, value: 0, pull: 0, name: 'Thùng thuốc nổ' },
   bone: { r: 16, value: 7, pull: 460, name: 'Khúc xương' },
   skull: { r: 17, value: 20, pull: 430, name: 'Đầu lâu' },
+  mole: { r: 18, value: 2, pull: 520, name: 'Chuột chũi' },
+  moleGem: { r: 18, value: 602, pull: 520, name: 'Chuột chũi ngậm kim cương' },
+  goldMega: { r: 72, value: 2000, pull: 70, name: 'Vàng siêu to' },
 };
+
+/** Món có giá trị (tính combo, không tính đá / xương / chuột rỗng) */
+export const isValuable = (k: ItemKind) =>
+  k.startsWith('gold') || k === 'diamond' || k === 'moleGem' || k === 'bag';
 
 export const isRock = (k: ItemKind) => k === 'rockS' || k === 'rockL';
 
@@ -41,7 +48,11 @@ export const SHOP: Record<ShopKey, ShopSpec> = {
   clover: { emoji: '🍀', name: 'Cỏ bốn lá', desc: 'Túi bí ẩn ra nhiều tiền hơn ở màn sau.', price: [20, 150] },
   book: { emoji: '📕', name: 'Sách sưu tầm đá', desc: 'Đá đáng giá gấp 3 ở màn sau.', price: [10, 120] },
   polish: { emoji: '💎', name: 'Nước đánh bóng', desc: 'Kim cương đáng giá thêm 50% ở màn sau.', price: [100, 400] },
+  curse: { emoji: '😈', name: 'Túi tham lam', desc: 'Màn sau tiền bạn đào được ×2, nhưng móc của bạn kéo chậm một nửa.', price: [60, 220] },
 };
+
+/** Túi tham lam: hệ số tiền và hệ số tốc độ kéo */
+export const CURSE = { money: 2, pull: 0.5 } as const;
 
 export const SHOP_KEYS = Object.keys(SHOP) as ShopKey[];
 

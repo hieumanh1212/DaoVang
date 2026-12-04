@@ -206,6 +206,19 @@ kbd { border: 2px solid var(--ink); border-bottom-width: 3px; border-radius: 6px
 .mode-card.active .mode-emoji { animation: wobble 1.6s ease-in-out infinite; }
 .mode-card:disabled { opacity: 0.45; cursor: default; }
 
+.teamwork {
+  display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.7rem 0.9rem;
+  border: var(--border); border-radius: var(--radius); background: var(--panel); cursor: pointer;
+}
+.teamwork.on { background: #e3f7ff; box-shadow: var(--shadow); }
+.teamwork.readonly { cursor: default; }
+.teamwork input { width: 1.4rem; height: 1.4rem; margin-top: 0.15rem; accent-color: var(--blue); flex: none; }
+.teamwork-text { display: flex; flex-direction: column; gap: 0.2rem; }
+.teamwork-text small { color: var(--muted); line-height: 1.35; }
+.record-line { margin: 0; text-align: center; }
+.special-note { background: #fff1c4; border: 2px dashed var(--orange); border-radius: 12px; padding: 0.4rem 0.7rem; }
+.new-record { font-size: 1.4rem; font-weight: 800; color: var(--orange); margin: 0; }
+
 /* ───────── Màn chơi ───────── */
 /* Đang chơi: khung cố định vừa 1 màn hình, không cuộn, không kéo-để-tải-lại */
 .game.playing { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
@@ -253,6 +266,9 @@ html:has(.game.playing), html:has(.game.playing) body { overflow: hidden; oversc
 .hud-box.timer.hurry { background: #ffe1e6; animation: shake 0.5s ease-in-out infinite; }
 .hud-box.player.me { background: var(--yellow); }
 .hud-box.player.me span { color: var(--ink); }
+.hud-box.quest b { color: var(--purple); }
+.hud-box.level.special { background: #fff1c4; }
+.hud-box.level.special span { font-size: max(12px, 2.2cqw); }
 @keyframes shake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
 
 /* Lớp phủ trong bãi đào (vào màn, hết màn, cửa hàng): cỡ chữ theo bãi đào */

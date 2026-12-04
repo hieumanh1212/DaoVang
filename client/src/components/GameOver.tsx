@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { PlayerView, RoomView } from '../../../shared/protocol';
+import { saveResult } from '../lib/records';
 import { HERO_NAME } from '../lib/sprites';
 import { HeroPortrait } from './HeroPortrait';
 
@@ -22,12 +24,15 @@ function versusTitle(sorted: PlayerView[], you: string | null): string {
 }
 
 export function GameOver({ room, you, onRestart, onLobby }: Props) {
+  // Ghi kỷ lục 1 lần khi vừa hết ván
+  const [broken] = useState(() => saveResult(room, you));
   const sorted = [...room.players].sort((a, b) => b.money - a.money);
   const isHost = you === room.hostId;
   const title = room.mode === 'coop' ? coopTitle(room) : versusTitle(sorted, you);
   return (
     <section className="panel game-over pop-in">
       <h2>{title}</h2>
+      {broken.length > 0 && <p className="new-record pop-in">🏆 Kỷ lục mới!</p>}
       {room.mode === 'coop' && <p>Tổng tiền đào được: <b>${room.players.reduce((s, p) => s + p.money, 0)}</b></p>}
       <div className="podium">
         {sorted.map((p, i) => (

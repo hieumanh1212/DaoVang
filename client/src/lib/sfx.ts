@@ -88,6 +88,7 @@ export const sfx = {
   start: () => [523, 659, 784].forEach((f, i) => tone(f, 0.14, 'triangle', i * 0.09)),
   tick: () => tone(1000, 0.04, 'square', 0, 0.025),
   pop: () => tone(900, 0.05, 'sine', 0, 0.04),
+  banner: () => [660, 880, 1320].forEach((f, i) => tone(f, 0.1, 'triangle', i * 0.06, 0.05)),
   buy: () => { tone(660, 0.08, 'square', 0, 0.04); tone(990, 0.12, 'square', 0.08, 0.04); },
   win: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 0.18, 'triangle', i * 0.11)),
   lose: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.22, 'sawtooth', i * 0.16, 0.04)),

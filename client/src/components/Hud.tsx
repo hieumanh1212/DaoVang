@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { PlayerView, RoomView } from '../../../shared/protocol';
+import { SPECIAL_INFO, questLabel, questText } from '../lib/levelInfo';
 import { sfx } from '../lib/sfx';
 import { HERO_NAME } from '../lib/sprites';
 
@@ -56,6 +57,27 @@ function CoopMoney({ room }: { room: RoomView }) {
   );
 }
 
+function QuestBox({ room }: { room: RoomView }) {
+  const q = room.quest;
+  if (!q) return null;
+  return (
+    <div className="hud-box quest" title={`Nhiệm vụ: ${questText(q)} (+$${q.reward})`}>
+      <span>Nhiệm vụ</span>
+      <b>{questLabel(q)}</b>
+    </div>
+  );
+}
+
+function LevelBox({ room }: { room: RoomView }) {
+  const special = room.special ? SPECIAL_INFO[room.special] : null;
+  return (
+    <div className={`hud-box level ${special ? 'special' : ''}`} title={special?.name}>
+      <span>{special ? special.emoji : 'Màn'}</span>
+      <b>{room.level}{room.levels ? `/${room.levels}` : ''}</b>
+    </div>
+  );
+}
+
 /** Bảng điểm nằm đè lên dải vàng phía trên bãi đào: trái là tiền, phải là giờ và màn */
 export function Hud({ room, you, offset }: { room: RoomView; you: string | null; offset: number }) {
   const players = [...room.players].sort((a, b) => a.hero.localeCompare(b.hero));
@@ -65,11 +87,9 @@ export function Hud({ room, you, offset }: { room: RoomView; you: string | null;
         {room.mode === 'coop' ? <CoopMoney room={room} /> : players.map((p) => <PlayerMoney key={p.id} p={p} you={you} />)}
       </div>
       <div className="hud-side right">
+        <QuestBox room={room} />
         <Timer room={room} offset={offset} />
-        <div className="hud-box level">
-          <span>Màn</span>
-          <b>{room.level}{room.levels ? `/${room.levels}` : ''}</b>
-        </div>
+        <LevelBox room={room} />
       </div>
     </div>
   );

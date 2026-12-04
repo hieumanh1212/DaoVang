@@ -1,8 +1,8 @@
 // Vẽ toàn bộ bãi đào lên Canvas (toạ độ thế giới 1000 × 680, xem shared/physics.ts)
 import { ITEMS } from '../../../shared/items';
-import { CLAW, PIVOTS, WORLD, clawAngle, clawLen, dirOf, tipOf, type Vec } from '../../../shared/physics';
+import { CLAW, PIVOTS, WORLD, clawAngle, clawLen, dirOf, itemHeading, itemX, tipOf, type Vec } from '../../../shared/physics';
 import type { Hero, ItemView, PlayerView, RoomView } from '../../../shared/protocol';
-import { drawBear, drawItem } from './shapes';
+import { drawBear, drawItem, drawMole, drawSparkle } from './shapes';
 import { spriteFor } from './sprites';
 
 type Ctx = CanvasRenderingContext2D;
@@ -10,11 +10,15 @@ type Ctx = CanvasRenderingContext2D;
 export interface FloatText { id: number; text: string; color: string; x: number; y: number; born: number }
 export interface Boom { id: number; x: number; y: number; r: number; born: number }
 export interface Bubble { id: number; hero: Hero; emoji: string; born: number }
+export interface Banner { id: number; text: string; color: string; born: number }
 
 export interface Effects {
   floats: FloatText[];
   booms: Boom[];
   bubbles: Bubble[];
+  banners: Banner[];
+  /** Lúc động đất gần nhất (rung màn hình) */
+  shakeAt: number;
 }
 
 export interface Scene {
@@ -123,6 +127,19 @@ function heldItem(room: RoomView, p: PlayerView): ItemView | null {
   return room.items.find((it) => it.id === p.claw.itemId) ?? null;
 }
 
+const clawTip = (p: PlayerView, t: number) => tipOf(PIVOTS[p.hero], clawAngle(p.claw, t), clawLen(p.claw, t));
+
+/** Vàng siêu to đang được 2 móc cùng kéo: vẽ 1 lần ở giữa 2 đầu móc */
+function drawCarriedMega(ctx: Ctx, scene: Scene) {
+  const crew = scene.room.players.filter((p) => heldItem(scene.room, p)?.kind === 'goldMega');
+  if (!crew.length) return;
+  const item = heldItem(scene.room, crew[0])!;
+  const tips = crew.map((p) => clawTip(p, scene.t));
+  const x = tips.reduce((s, v) => s + v.x, 0) / tips.length;
+  const y = tips.reduce((s, v) => s + v.y, 0) / tips.length + item.r * 0.8;
+  drawItem(ctx, item.kind, x, y, item.r, item.id, scene.now);
+}
+
 function drawRope(ctx: Ctx, scene: Scene, p: PlayerView) {
   const pivot = PIVOTS[p.hero];
   const angle = clawAngle(p.claw, scene.t);
@@ -135,12 +152,12 @@ function drawRope(ctx: Ctx, scene: Scene, p: PlayerView) {
   ctx.lineTo(tip.x, tip.y);
   ctx.stroke();
   const item = heldItem(scene.room, p);
-  if (item) {
+  if (item && item.kind !== 'goldMega') {
     const d = dirOf(angle);
     const at = item.r * 0.7 + CLAW.radius * 0.6;
     drawItem(ctx, item.kind, tip.x + d.x * at, tip.y + d.y * at, item.r, item.id, scene.now);
   }
-  drawClawHead(ctx, tip, angle, !!item);
+  drawClawHead(ctx, tip, angle, !!item || p.claw.state === 'hold');
 }
 
 // ───────────────────────── Nhân vật ─────────────────────────
@@ -217,6 +234,35 @@ function drawMiner(ctx: Ctx, scene: Scene, p: PlayerView) {
 const FLOAT_MS = 1400;
 const BOOM_MS = 650;
 const BUBBLE_MS = 2200;
+const BANNER_MS = 1800;
+const SHAKE_MS = 900;
+
+/** Chữ lớn giữa màn hình (combo, nhiệm vụ, vàng siêu to…), mới nhất ở trên */
+function drawBanners(ctx: Ctx, list: Banner[], now: number) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = "800 40px 'Baloo 2', sans-serif";
+  ctx.lineWidth = 7;
+  list.slice(-2).forEach((b, i, shown) => {
+    const k = (now - b.born) / BANNER_MS;
+    if (k < 0 || k > 1) return;
+    const y = 250 - (shown.length - 1 - i) * 50 - Math.min(1, k * 6) * 10;
+    ctx.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
+    ctx.strokeStyle = '#fff';
+    ctx.strokeText(b.text, WORLD.w / 2, y);
+    ctx.fillStyle = b.color;
+    ctx.fillText(b.text, WORLD.w / 2, y);
+  });
+  ctx.globalAlpha = 1;
+}
+
+/** Độ rung màn hình lúc động đất (đơn vị thế giới) */
+function shakeOffset(fx: Effects, now: number): Vec {
+  const k = (now - fx.shakeAt) / SHAKE_MS;
+  if (k < 0 || k > 1) return { x: 0, y: 0 };
+  const amp = 9 * (1 - k);
+  return { x: Math.sin(now / 23) * amp, y: Math.cos(now / 31) * amp };
+}
 
 function drawFloats(ctx: Ctx, list: FloatText[], now: number) {
   ctx.textAlign = 'center';
@@ -279,25 +325,120 @@ export function pruneEffects(fx: Effects, now: number) {
   fx.floats = fx.floats.filter((f) => now - f.born < FLOAT_MS);
   fx.booms = fx.booms.filter((b) => now - b.born < BOOM_MS);
   fx.bubbles = fx.bubbles.filter((b) => now - b.born < BUBBLE_MS);
+  fx.banners = fx.banners.filter((b) => now - b.born < BANNER_MS);
+}
+
+// ───────────────────────── Màn đêm tối ─────────────────────────
+
+let nightCanvas: HTMLCanvasElement | null = null;
+const NIGHT_SCALE = 0.5;
+
+function lightHole(ctx: Ctx, x: number, y: number, r: number) {
+  const g = ctx.createRadialGradient(x, y, r * 0.35, x, y, r);
+  g.addColorStop(0, 'rgba(0,0,0,1)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Bóng tối phủ bãi đào, chỉ sáng quanh đầu móc của cả 2 người (vẽ ở nửa độ phân giải cho nhẹ) */
+function drawNight(ctx: Ctx, scene: Scene) {
+  const c = (nightCanvas ??= document.createElement('canvas'));
+  c.width = WORLD.w * NIGHT_SCALE;
+  c.height = WORLD.h * NIGHT_SCALE;
+  const n = c.getContext('2d')!;
+  n.setTransform(NIGHT_SCALE, 0, 0, NIGHT_SCALE, 0, 0);
+  n.fillStyle = 'rgba(8,6,24,0.96)';
+  n.fillRect(0, WORLD.groundY, WORLD.w, WORLD.h - WORLD.groundY);
+  n.globalCompositeOperation = 'destination-out';
+  for (const p of scene.room.players) {
+    const tip = clawTip(p, scene.t);
+    lightHole(n, tip.x, tip.y, 95);
+    lightHole(n, PIVOTS[p.hero].x, WORLD.groundY, 70);
+  }
+  n.globalCompositeOperation = 'source-over';
+  ctx.drawImage(c, 0, 0, WORLD.w, WORLD.h);
+}
+
+// ───────────────────────── Lớp nền (đất + các món nằm yên) ─────────────────────────
+// Vẽ đất và vàng / đá tốn nhiều công (gradient, đường cong) nên chỉ vẽ lại khi bãi đào thay đổi,
+// mỗi khung hình chỉ dán lại 1 ảnh — đỡ giật trên điện thoại.
+
+interface Ground {
+  canvas: HTMLCanvasElement | null;
+  items: ItemView[] | null;
+  held: string;
+  w: number;
+  h: number;
+}
+
+const ground: Ground = { canvas: null, items: null, held: '', w: 0, h: 0 };
+
+const heldKey = (room: RoomView) =>
+  room.players.map((p) => (p.claw.state === 'retract' ? p.claw.itemId : '')).join(',');
+
+/** Các món nằm yên (vẽ sẵn vào lớp nền) */
+const lying = (room: RoomView, held: string) => {
+  const ids = new Set(held.split(','));
+  return room.items.filter((it) => !it.move && !ids.has(String(it.id)));
+};
+
+/** Chuột chũi, túi trôi: vẽ mỗi khung hình theo giờ server (bị móc nhắm vẫn chạy tới khi móc chạm) */
+function drawMovers(ctx: Ctx, scene: Scene) {
+  for (const it of scene.room.items) {
+    if (!it.move) continue;
+    const x = itemX(it, scene.t);
+    if (it.kind === 'bag') drawItem(ctx, it.kind, x, it.y, it.r, it.id, scene.now);
+    else drawMole(ctx, x, it.y, it.r, itemHeading(it, scene.t), it.kind === 'moleGem');
+  }
+}
+
+function groundLayer(room: RoomView, w: number, h: number): HTMLCanvasElement {
+  const held = heldKey(room);
+  const fresh = ground.canvas && ground.items === room.items && ground.held === held && ground.w === w && ground.h === h;
+  if (fresh) return ground.canvas!;
+  const c = ground.canvas ?? document.createElement('canvas');
+  if (c.width !== w || c.height !== h) {
+    c.width = w;
+    c.height = h;
+  }
+  const ctx = c.getContext('2d')!;
+  ctx.setTransform(w / WORLD.w, 0, 0, w / WORLD.w, 0, 0);
+  ctx.drawImage(background(), 0, 0, WORLD.w, WORLD.h);
+  for (const it of lying(room, held)) drawItem(ctx, it.kind, it.x, it.y, ITEMS[it.kind].r, it.id, null);
+  Object.assign(ground, { canvas: c, items: room.items, held, w, h });
+  return c;
+}
+
+function drawSparkles(ctx: Ctx, scene: Scene) {
+  for (const it of lying(scene.room, heldKey(scene.room))) {
+    if (it.kind === 'diamond') drawSparkle(ctx, it.x, it.y, ITEMS[it.kind].r, scene.now);
+  }
 }
 
 // ───────────────────────── Tổng ─────────────────────────
 
-function drawItems(ctx: Ctx, scene: Scene) {
-  const held = new Set(scene.room.players.map((p) => (p.claw.state === 'retract' ? p.claw.itemId : null)));
-  for (const it of scene.room.items) {
-    if (!held.has(it.id)) drawItem(ctx, it.kind, it.x, it.y, ITEMS[it.kind].r, it.id, scene.now);
-  }
-}
-
+/** ctx đã đặt sẵn tỉ lệ k (đơn vị thế giới → điểm ảnh của canvas) */
 export function drawScene(ctx: Ctx, scene: Scene) {
-  ctx.drawImage(background(), 0, 0, WORLD.w, WORLD.h);
-  drawItems(ctx, scene);
+  const { width, height } = ctx.canvas;
+  const m = ctx.getTransform();
+  const shake = shakeOffset(scene.fx, scene.now);
+  ctx.setTransform(1, 0, 0, 1, shake.x * m.a, shake.y * m.d);
+  ctx.drawImage(groundLayer(scene.room, width, height), 0, 0);
+  ctx.setTransform(m.a, 0, 0, m.d, shake.x * m.a, shake.y * m.d);
+  drawMovers(ctx, scene);
   for (const p of scene.room.players) drawRope(ctx, scene, p);
+  drawCarriedMega(ctx, scene);
+  if (scene.room.special === 'night') drawNight(ctx, scene);
+  drawSparkles(ctx, scene);
   for (const p of scene.room.players) drawMiner(ctx, scene, p);
+  ctx.setTransform(m);
   drawBooms(ctx, scene.fx.booms, scene.now);
   drawFloats(ctx, scene.fx.floats, scene.now);
   drawBubbles(ctx, scene.fx.bubbles, scene.now);
+  drawBanners(ctx, scene.fx.banners, scene.now);
 }
 
 /** Vị trí hiện chữ "+$" bay lên: cạnh ròng rọc của người kiếm được */

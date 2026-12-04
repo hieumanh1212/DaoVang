@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CLAW, PIVOTS, dirOf, rayToWall, swingPhase } from '../../../shared/physics';
 import type { ClientMsg, Fx, Hero, Mode, PlayerView, RoomView, ServerMsg, ShopKey } from '../../../shared/protocol';
 import { wsUrl } from './config';
 import { Connection, type Status } from './connection';
 import { cashAnchor, type Effects } from './draw';
 import { getPlayerId } from './identity';
+import { holdPrediction, predictFire } from './predict';
 import { buzz } from './perf';
 import { sfx } from './sfx';
 
@@ -27,7 +27,7 @@ const initial: GameState = { status: 'connecting', you: null, room: null, error:
 
 let seq = 0;
 
-const newEffects = (): Effects => ({ floats: [], booms: [], bubbles: [] });
+const newEffects = (): Effects => ({ floats: [], booms: [], bubbles: [], banners: [], shakeAt: -Infinity });
 
 /** Âm thanh theo thay đổi pha */
 function phaseSound(prev: RoomView | null, room: RoomView) {
@@ -51,6 +51,17 @@ function cashText(fx: Extract<Fx, { kind: 'cash' }>): { text: string; color: str
 
 function applyFx(effects: Effects, fx: Fx, room: RoomView | null) {
   const now = performance.now();
+  if (fx.kind === 'banner') {
+    sfx.banner();
+    effects.banners.push({ id: ++seq, text: fx.text, color: fx.color, born: now });
+    return;
+  }
+  if (fx.kind === 'quake') {
+    sfx.boom();
+    buzz(300);
+    effects.shakeAt = now;
+    return;
+  }
   if (fx.kind === 'boom') {
     sfx.boom();
     effects.booms.push({ id: ++seq, x: fx.x, y: fx.y, r: fx.r, born: now });
@@ -89,16 +100,6 @@ function nextOffset(prev: number, sample: number): number {
   return Math.abs(sample - prev) > 1000 ? sample : Math.max(prev, sample);
 }
 
-/** Dự đoán ngay trên máy mình: móc thả ra luôn, không chờ server (server sẽ gửi kết quả chính xác sau) */
-function predictFire(room: RoomView, me: PlayerView, at: number): RoomView {
-  const phase = swingPhase(me.claw, at);
-  const angle = CLAW.swingAmp * Math.sin(phase);
-  const wall = rayToWall(PIVOTS[me.hero], dirOf(angle));
-  const endsAt = at + ((wall - CLAW.rest) / CLAW.extendSpeed) * 1000;
-  const claw = { ...me.claw, state: 'extend' as const, at, phase, angle, len: CLAW.rest, speed: CLAW.extendSpeed, endsAt };
-  return { ...room, players: room.players.map((p) => (p.id === me.id ? { ...p, claw } : p)) };
-}
-
 function myPlayer(s: GameState): PlayerView | null {
   return s.room?.players.find((p) => p.id === s.you) ?? null;
 }
@@ -111,14 +112,24 @@ export function useGame(code: string, create: boolean, name: string) {
   const effects = useRef<Effects>(newEffects());
   const nameRef = useRef(name);
   nameRef.current = name;
+  /** Giờ server lúc mình bấm thả móc, khi server chưa xác nhận */
+  const pendingFire = useRef<number | null>(null);
 
   useEffect(() => {
     setState(initial);
     effects.current = newEffects();
+    pendingFire.current = null;
+    const keepFire = (room: RoomView): RoomView => {
+      const at = pendingFire.current;
+      const held = at === null ? null : holdPrediction(room, stateRef.current.you, at);
+      if (!held) pendingFire.current = null;
+      return held ?? room;
+    };
     const onMessage = (m: ServerMsg) => {
       if (m.t === 'fx') return applyFx(effects.current, m.fx, stateRef.current.room);
       if (m.t === 'react') return addBubble(effects.current, stateRef.current.room, m.from, m.emoji);
-      setState((s) => reduce(s, m));
+      const msg = m.t === 'room' ? { ...m, room: keepFire(m.room) } : m;
+      setState((s) => reduce(s, msg));
     };
     const conn = new Connection(
       wsUrl(code),
@@ -144,6 +155,7 @@ export function useGame(code: string, create: boolean, name: string) {
     sfx.fire();
     buzz();
     send({ t: 'fire', at });
+    pendingFire.current = at;
     setState((cur) => (cur.room ? { ...cur, room: predictFire(cur.room, me, at) } : cur));
   }, [send]);
 
@@ -152,6 +164,7 @@ export function useGame(code: string, create: boolean, name: string) {
       fire,
       dynamite: () => send({ t: 'dynamite' }),
       setMode: (mode: Mode) => send({ t: 'mode', mode }),
+      setTeamwork: (on: boolean) => send({ t: 'teamwork', on }),
       swap: () => send({ t: 'swap' }),
       pick: (hero: Hero, skin: number) => send({ t: 'pick', hero, skin }),
       start: () => send({ t: 'start' }),

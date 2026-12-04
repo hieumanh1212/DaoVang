@@ -13,13 +13,24 @@ Game đào vàng 2 người chơi online trên trình duyệt. Bubu đứng bên
 - Móc trúng **thùng TNT** thì nổ, phá hết các món xung quanh.
 - 🧨 Đang kéo món nặng thì bấm **↑** hoặc nút 🧨 để cho nổ, móc về ngay.
 - Món đã bị móc của người kia nhắm trúng thì móc mình đi xuyên qua (ai thả trước người đó được).
-- Mỗi màn 60 giây. Hết màn có **cửa hàng**: 🧨 thuốc nổ, 💪 nước tăng lực, 🍀 cỏ bốn lá, 📕 sách đá, 💎 nước đánh bóng.
+- 🐹 **Chuột chũi** chạy qua lại (con ngậm 💎 đáng 602$), từ màn 3 có **túi bí ẩn trôi** chầm chậm: phải canh lúc nó chạy tới.
+- Màn 1 dài 60 giây, mỗi màn sau bớt 1 giây (ít nhất 45 giây). Càng về sau càng nhiều đá, nhiều TNT, vàng nằm càng sâu.
+- Mỗi 5 màn có 1 **màn đặc biệt**: 💰 Kho báu (toàn kim cương, 20 giây) · 🌪️ Gió lớn (móc đưa nhanh, không đều) · 🪨 Động đất (giữa màn mọi thứ đổi chỗ) · 🌙 Đêm tối (chỉ khi bật chế độ nói chuyện).
+- Hết màn có **cửa hàng**: 🧨 thuốc nổ, 💪 nước tăng lực, 🍀 cỏ bốn lá, 📕 sách đá, 💎 nước đánh bóng, 😈 túi tham lam (tiền của bạn ×2 nhưng móc kéo chậm một nửa).
+- 🏆 **Kỷ lục** lưu trên máy theo từng bạn chơi cùng, hiện ở phòng chờ; phá kỷ lục thì có thông báo lúc hết ván.
 - Có thể "nói" bằng emoji: bong bóng hiện trên đầu nhân vật.
 
 | Chế độ | Luật |
 |---|---|
-| 🤝 **Hợp sức** | Chung một túi tiền, phải đạt **mục tiêu** (650, 1195, 2010…) mới qua màn. Chơi tới khi trượt. |
+| 🤝 **Hợp sức** | Chung một túi tiền. Mỗi màn phải đào thêm một phần giá trị bãi đào (màn 1 ~42%, mỗi màn +2%, tối đa 75%) mới qua màn. Chơi tới khi trượt. Hai người móc trúng món giá trị cách nhau ≤ 2 giây → **COMBO ×1.5**. Mỗi màn có 1 **nhiệm vụ phụ** (lấy N kim cương / N vàng to / không móc trúng đá), xong thì thưởng thêm ~25% mục tiêu. |
 | ⚔️ **Đối đầu** | Mỗi người một túi. Sau **5 màn** ai nhiều tiền hơn thắng. |
+
+### 🎙️ Chế độ "Hai bạn nói chuyện được với nhau"
+
+Chủ phòng bật ở phòng chờ khi hai người đang gọi điện / ngồi cạnh nhau (mặc định **tắt**). Khi bật có thêm:
+
+- **Vàng siêu to 🤝 (2000$, Hợp sức, từ màn 3):** móc đầu tiên chạm vào sẽ giữ chờ 1,5 giây; móc thứ hai chạm kịp thì hai người cùng kéo lên và chia đôi tiền, không kịp thì tuột. Không nổ được bằng 🧨 hay TNT.
+- **Màn 🌙 Đêm tối** trong vòng xoay màn đặc biệt: chỉ thấy quanh đầu móc của cả hai người.
 
 ## Chơi trên điện thoại
 

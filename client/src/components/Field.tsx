@@ -11,9 +11,12 @@ interface Props {
   children?: React.ReactNode;
 }
 
+/** Điện thoại / máy tính bảng: giới hạn độ nét để vẽ nhanh hơn (màn hình nhỏ, khó thấy khác biệt) */
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
 /** Đặt kích thước canvas theo khung hiển thị (nét trên màn hình retina) */
 function fitCanvas(canvas: HTMLCanvasElement): number {
-  const dpr = Math.min(window.devicePixelRatio || 1, isLite() ? 1.5 : 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, isLite() || TOUCH ? 1.5 : 2);
   const w = Math.round(canvas.clientWidth * dpr);
   const h = Math.round(canvas.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) {

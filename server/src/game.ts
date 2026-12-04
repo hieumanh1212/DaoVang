@@ -1,5 +1,5 @@
 // Logic phòng chơi Đào Vàng — thuần TypeScript, không phụ thuộc Cloudflare để dễ test.
-import { SHOP } from '../../shared/items';
+import { CURSE, SHOP, isRock, isValuable } from '../../shared/items';
 import { swingClaw } from '../../shared/physics';
 import {
   GAME,
@@ -13,15 +13,21 @@ import {
   type ErrorCode,
   type Hero,
   type ItemKind,
+  type ItemView,
   type Mode,
   type Phase,
   type PlayerView,
+  type QuestView,
   type RoomView,
   type ServerMsg,
   type ShopKey,
   type ShopOffer,
+  type Special,
 } from '../../shared/protocol';
-import { generateField, prizeFor, shopOffer, targetFor, type Rng } from './field';
+import {
+  QUEST_KINDS, gainFor, generateField, levelTimeFor, prizeFor, questDone, questFor, relocate, shopOffer, specialFor,
+  type Prize, type Rng,
+} from './field';
 import { Mining, START_PHASE, type Miner } from './mining';
 
 export interface Transport {
@@ -42,6 +48,8 @@ interface Player extends Miner {
   ready: boolean;
   skin: number;
   leaveTimer: Timer | null;
+  /** Món giá trị vừa móc trúng gần nhất (tính combo) */
+  lastLatch: { at: number; id: number } | null;
   lastReact: number;
   msgWindowStart: number;
   msgCount: number;
@@ -50,7 +58,7 @@ interface Player extends Miner {
 const MSG_PER_SECOND = 25;
 const MODES: Mode[] = ['coop', 'versus'];
 
-const noBuffs = (): Buffs => ({ strength: false, clover: false, book: false, polish: false });
+const noBuffs = (): Buffs => ({ strength: false, clover: false, book: false, polish: false, curse: false });
 const cleanName = (raw: unknown) => String(raw ?? '').trim().slice(0, LIMITS.nameLength) || 'Người chơi';
 
 export class Game {
@@ -66,6 +74,15 @@ export class Game {
   private passed: boolean | null = null;
   private endsAt = 0;
   private timer: Timer | null = null;
+  private quakeTimer: Timer | null = null;
+  /** Bật các tính năng cần nói chuyện (vàng siêu to cần 2 móc, màn đêm tối) */
+  private teamwork = false;
+  private special: Special | null = null;
+  private quest: QuestView | null = null;
+  /** Hợp sức: túi chung phải đạt bao nhiêu khi hết màn */
+  private levelTarget = 0;
+  /** Các món được tính combo */
+  private combo = new Set<number>();
   private mining: Mining;
 
   constructor(
@@ -79,7 +96,8 @@ export class Game {
       now: () => this.clock(),
       changed: () => this.onMiningChange(),
       fx: (fx) => this.broadcast({ t: 'fx', fx }),
-      award: (m, kind) => this.award(m as Player, kind),
+      latch: (m, item) => this.onLatch(m as Player, item),
+      award: (crew, item) => this.award(crew as Player[], item),
     });
   }
 
@@ -136,7 +154,7 @@ export class Game {
       id, name, hero, connected: true, money: 0, levelGain: 0, dynamite: 0,
       buffs: noBuffs(), nextBuffs: noBuffs(), bought: [], ready: false, skin: 0,
       claw: swingClaw(this.clock(), START_PHASE[hero]), aim: null, clawTimer: null,
-      leaveTimer: null, lastReact: 0, msgWindowStart: 0, msgCount: 0,
+      leaveTimer: null, lastLatch: null, lastReact: 0, msgWindowStart: 0, msgCount: 0,
     });
     this.notifyOthers(id, `${name} đã vào phòng 👋`);
   }
@@ -179,6 +197,7 @@ export class Game {
     this.created = false;
     this.hostId = null;
     this.mode = 'coop';
+    this.teamwork = false;
     this.toLobby();
   }
 
@@ -191,6 +210,7 @@ export class Game {
 
     switch (msg.t) {
       case 'mode': return this.setMode(id, msg.mode);
+      case 'teamwork': return this.setTeamwork(id, msg.on);
       case 'swap': return this.swap(id);
       case 'pick': return this.pick(p, msg.hero, msg.skin);
       case 'start': return this.start(id);
@@ -217,6 +237,12 @@ export class Game {
   private setMode(id: string, mode: unknown) {
     if (id !== this.hostId || this.phase !== 'lobby' || !MODES.includes(mode as Mode)) return;
     this.mode = mode as Mode;
+    this.broadcastRoom();
+  }
+
+  private setTeamwork(id: string, on: unknown) {
+    if (id !== this.hostId || (this.phase !== 'lobby' && this.phase !== 'gameOver')) return;
+    this.teamwork = !!on;
     this.broadcastRoom();
   }
 
@@ -274,6 +300,9 @@ export class Game {
     this.shop = null;
     this.passed = null;
     this.endsAt = 0;
+    this.special = null;
+    this.quest = null;
+    this.levelTarget = 0;
   }
 
   // ───────────────────────── Các màn chơi ─────────────────────────
@@ -287,22 +316,52 @@ export class Game {
       p.nextBuffs = noBuffs();
       p.levelGain = 0;
       p.ready = false;
+      p.lastLatch = null;
     }
-    this.mining.reset(generateField(level, this.rng), this.miners);
+    this.special = specialFor(level, this.teamwork);
+    const items = generateField(level, this.rng, { special: this.special, mega: this.teamwork && this.mode === 'coop' });
+    this.setGoals(level, items);
+    this.combo.clear();
+    this.mining.reset(items, this.miners, this.special === 'wind');
     this.phase = 'intro';
     this.schedule(GAME.introTime, () => this.beginPlay());
     this.broadcastRoom();
   }
 
+  /** Hợp sức: mục tiêu = tiền hiện có + phần phải đào thêm của màn; kèm 1 nhiệm vụ phụ */
+  private setGoals(level: number, items: ItemView[]) {
+    if (this.mode !== 'coop') {
+      this.levelTarget = 0;
+      this.quest = null;
+      return;
+    }
+    const gain = gainFor(level, items);
+    this.levelTarget = this.teamMoney + gain;
+    this.quest = questFor(items, gain, this.rng);
+  }
+
   private beginPlay() {
-    this.mining.reset(this.mining.items, this.miners);
+    this.mining.reset(this.mining.items, this.miners, this.special === 'wind');
     this.phase = 'play';
-    this.schedule(GAME.levelTime, () => this.endLevel());
+    const time = levelTimeFor(this.level, this.special);
+    this.schedule(time, () => this.endLevel());
+    if (this.special === 'quake') this.quakeTimer = setTimeout(() => this.quake(), time / 2);
+    this.broadcastRoom();
+  }
+
+  /** Động đất giữa màn: các món chưa bị móc đổi chỗ */
+  private quake() {
+    this.quakeTimer = null;
+    if (this.phase !== 'play') return;
+    this.mining.items = relocate(this.mining.items, this.rng);
+    this.broadcast({ t: 'fx', fx: { kind: 'quake' } });
+    this.broadcast({ t: 'fx', fx: { kind: 'banner', text: '🪨 Động đất! Mọi thứ đổi chỗ!', color: '#8f5a32' } });
     this.broadcastRoom();
   }
 
   private endLevel() {
     this.mining.stop(this.miners);
+    this.settleQuest();
     this.phase = 'levelEnd';
     this.passed = this.mode === 'coop' ? this.teamMoney >= this.target : null;
     this.schedule(GAME.levelEndTime, () => this.afterLevel());
@@ -310,7 +369,15 @@ export class Game {
   }
 
   private get target() {
-    return this.mode === 'coop' ? targetFor(this.level) : 0;
+    return this.mode === 'coop' ? this.levelTarget : 0;
+  }
+
+  /** Hết màn: hoàn thành nhiệm vụ phụ thì cộng thưởng vào túi chung */
+  private settleQuest() {
+    const q = this.quest;
+    if (!q || !questDone(q)) return;
+    this.teamMoney += q.reward;
+    this.broadcast({ t: 'fx', fx: { kind: 'banner', text: `🎯 Hoàn thành nhiệm vụ! +$${q.reward}`, color: '#14a03c' } });
   }
 
   private afterLevel() {
@@ -358,14 +425,45 @@ export class Game {
     this.mining.dynamite(p);
   }
 
-  private award(p: Player, kind: ItemKind) {
-    const prize = prizeFor(kind, p.buffs, this.rng);
-    p.money += prize.money;
-    p.levelGain += prize.money;
-    if (this.mode === 'coop') this.teamMoney += prize.money;
+  /** Móc vừa trúng món: đá thì hỏng nhiệm vụ "không móc đá"; 2 người móc trúng món giá trị liên tiếp → combo */
+  private onLatch(p: Player, item: ItemView) {
+    if (this.quest?.kind === 'noRock' && isRock(item.kind)) this.quest.failed = true;
+    if (this.mode !== 'coop' || !isValuable(item.kind)) return;
+    const now = this.clock();
+    const prev = this.miners.find((x) => x.id !== p.id)?.lastLatch;
+    p.lastLatch = { at: now, id: item.id };
+    if (!prev || now - prev.at > GAME.comboWindow) return;
+    this.combo.add(prev.id);
+    this.combo.add(item.id);
+    this.broadcast({ t: 'fx', fx: { kind: 'banner', text: `🔥 COMBO ×${GAME.comboMult}!`, color: '#ff4d00' } });
+  }
+
+  /** Kéo món lên tới nơi: chia đều cho người cùng kéo, combo ×1.5, túi tham lam ×2 */
+  private award(crew: Player[], item: ItemView) {
+    const prize = prizeFor(item.kind, crew[0].buffs, this.rng);
+    const mult = this.combo.has(item.id) ? GAME.comboMult : 1;
+    const share = Math.round((prize.money * mult) / crew.length);
+    for (const p of crew) this.pay(p, share, prize, item.kind);
+    this.questProgress(item.kind);
+  }
+
+  private pay(p: Player, share: number, prize: Prize, kind: ItemKind) {
+    const money = p.buffs.curse ? share * CURSE.money : share;
+    p.money += money;
+    p.levelGain += money;
+    if (this.mode === 'coop') this.teamMoney += money;
     p.dynamite += prize.dynamite;
     if (prize.strength) p.buffs.strength = true;
-    this.broadcast({ t: 'fx', fx: { kind: 'cash', by: p.id, amount: prize.money, item: kind, note: prize.note } });
+    this.broadcast({ t: 'fx', fx: { kind: 'cash', by: p.id, amount: money, item: kind, note: prize.note } });
+  }
+
+  private questProgress(kind: ItemKind) {
+    const q = this.quest;
+    if (!q || q.kind === 'noRock' || !QUEST_KINDS[q.kind].includes(kind)) return;
+    q.progress++;
+    if (q.progress === q.goal) {
+      this.broadcast({ t: 'fx', fx: { kind: 'banner', text: '🎯 Xong nhiệm vụ! Thưởng khi hết màn', color: '#14a03c' } });
+    }
   }
 
   // ───────────────────────── Cửa hàng ─────────────────────────
@@ -413,7 +511,9 @@ export class Game {
 
   private clearTimer() {
     if (this.timer) clearTimeout(this.timer);
+    if (this.quakeTimer) clearTimeout(this.quakeTimer);
     this.timer = null;
+    this.quakeTimer = null;
   }
 
   private playerView(p: Player): PlayerView {
@@ -434,6 +534,9 @@ export class Game {
       levels: this.mode === 'versus' ? GAME.versusLevels : 0,
       target: this.target,
       teamMoney: this.teamMoney,
+      teamwork: this.teamwork,
+      special: this.special,
+      quest: this.quest ? { ...this.quest } : null,
       players: this.miners.map((p) => this.playerView(p)),
       items: this.mining.items,
       shop: this.shop,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GAME, HEROES, type Hero, type Mode, type PlayerView, type RoomView } from '../../../shared/protocol';
 import { inviteLink } from '../lib/config';
+import { partnerOf, recordWith } from '../lib/records';
 import { HERO_NAME, allPortraitUrls } from '../lib/sprites';
 import { HeroPortrait } from './HeroPortrait';
 
@@ -9,6 +10,7 @@ interface Props {
   you: string | null;
   onStart: () => void;
   onMode: (mode: Mode) => void;
+  onTeamwork: (on: boolean) => void;
   onSwap: () => void;
   onPick: (hero: Hero, skin: number) => void;
 }
@@ -144,15 +146,43 @@ function ModePicker({ mode, editable, onMode }: { mode: Mode; editable: boolean;
   );
 }
 
+/** Tính năng cần nói chuyện với nhau (gọi điện / ngồi cạnh nhau): chủ phòng bật nếu nói chuyện được */
+function TeamworkToggle({ on, editable, onChange }: { on: boolean; editable: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className={`teamwork ${on ? 'on' : ''} ${editable ? '' : 'readonly'}`}>
+      <input type="checkbox" checked={on} disabled={!editable} onChange={(e) => onChange(e.target.checked)} />
+      <span className="teamwork-text">
+        <b>🎙️ Hai bạn nói chuyện được với nhau</b>
+        <small>
+          Bật khi đang gọi điện / ngồi cạnh nhau. Thêm <b>vàng siêu to 🤝</b> (Hợp sức: phải 2 móc cùng móc trúng mới kéo lên được)
+          và màn <b>🌙 Đêm tối</b> (chỉ thấy quanh đầu móc, phải chỉ đường cho nhau).
+        </small>
+      </span>
+    </label>
+  );
+}
+
+function RecordLine({ room, you }: { room: RoomView; you: string | null }) {
+  const partner = partnerOf(room, you);
+  const best = partner ? recordWith(partner) : null;
+  if (!partner || !best) return null;
+  return (
+    <p className="record-line">
+      🏆 Kỷ lục với <b>{partner}</b>: Hợp sức qua <b>{best.coopLevel}</b> màn (${best.coopMoney}) · Đối đầu ${best.versusMoney}
+    </p>
+  );
+}
+
 function Rules({ mode }: { mode: Mode }) {
   return (
     <ul className="rules">
       <li>Móc câu tự đung đưa. Bấm <kbd>Space</kbd> / <kbd>↓</kbd> hoặc <b>chạm vào bãi đào</b> để thả móc.</li>
       <li>Vàng to, đá to kéo <b>rất chậm</b>. Kim cương nhỏ mà có võ 💎. Túi <b>?</b> thì hên xui.</li>
       <li>🧨 Đang kéo cục nặng? Bấm <kbd>↑</kbd> hoặc nút 🧨 cho nổ tung. Móc trúng thùng TNT thì nổ banh xung quanh!</li>
-      <li>Mỗi màn {GAME.levelTime / 1000} giây. Hết màn có cửa hàng mua đồ hỗ trợ.</li>
+      <li>🐹 Chuột chũi chạy qua lại — con ngậm 💎 thì đáng giá lắm, canh cho trúng!</li>
+      <li>Màn đầu {GAME.levelTime / 1000} giây, càng về sau càng ít giờ, đá càng nhiều, vàng càng sâu. Mỗi 5 màn có 1 <b>màn đặc biệt</b> (💰 kho báu, 🌪️ gió, 🪨 động đất…).</li>
       {mode === 'coop' ? (
-        <li>🤝 Hai bạn <b>chung túi tiền</b>, phải đạt <b>mục tiêu</b> mới qua màn. Chơi tới khi trượt thì thôi!</li>
+        <li>🤝 Hai bạn <b>chung túi tiền</b>, phải đạt <b>mục tiêu</b> mới qua màn. Hai người móc trúng vàng liên tiếp (trong 2 giây) → <b>COMBO ×1.5</b>. Làm <b>nhiệm vụ phụ</b> để được thưởng thêm!</li>
       ) : (
         <li>⚔️ Mỗi người một túi. Sau {GAME.versusLevels} màn ai nhiều tiền hơn thắng. Nhanh tay giành vàng nha!</li>
       )}
@@ -160,7 +190,7 @@ function Rules({ mode }: { mode: Mode }) {
   );
 }
 
-export function Lobby({ room, you, onStart, onMode, onSwap, onPick }: Props) {
+export function Lobby({ room, you, onStart, onMode, onTeamwork, onSwap, onPick }: Props) {
   const isHost = you === room.hostId;
   const ready = room.players.length === 2 && room.players.every((p) => p.connected);
   const host = room.players.find((p) => p.id === room.hostId);
@@ -171,6 +201,8 @@ export function Lobby({ room, you, onStart, onMode, onSwap, onPick }: Props) {
       <Team room={room} you={you} isHost={isHost} onSwap={onSwap} />
       <SkinPicker room={room} you={you} onPick={onPick} />
       <ModePicker mode={room.mode} editable={isHost} onMode={onMode} />
+      <TeamworkToggle on={room.teamwork} editable={isHost} onChange={onTeamwork} />
+      <RecordLine room={room} you={you} />
       <Rules mode={room.mode} />
       {isHost ? (
         <button className="btn primary big" disabled={!ready} onClick={onStart}>
